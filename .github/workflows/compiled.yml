@@ -7,6 +7,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: sudo apt-get update && sudo apt-get install -y libzstd-dev libsimdjson-dev clang
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNQONL_BENCH=ON
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure
+      - run: |
+          printf '%s\n' 'id=1 name=Noqeri' 'id=2 name="Noqeri AI"' > input.nqonl
+          build/nqonl-native validate input.nqonl --workers 4
+          build/nqonl-native to-jsonl input.nqonl --workers 4 > input.jsonl
+          build/nqonl-native from-jsonl input.jsonl --zstd > roundtrip.nqonl.zst
+          build/nqonl-native to-jsonl roundtrip.nqonl.zst --workers 4 > output.jsonl
+          diff input.jsonl output.jsonl
+          build/nqonl_benchmark 1000000 | tee native-benchmark.txt
+      - run: |
+          clang++ -std=c++17 -O1 -g -fsanitize=fuzzer,address,undefined -Iinclude native/nqonl.cpp tests/fuzz.cpp -o build/nqonl-fuzz
+          mkdir -p corpus
+          printf '%s' 'a=1 b=[true false null] nested={x="hello"}' > corpus/valid
+          printf '%s' 'a=1 "\u0061"=2' > corpus/duplicate
+          build/nqonl-fuzz -runs=100000 corpus
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-benchmark
+          path: native-benchmark.txt
