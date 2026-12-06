@@ -53,12 +53,12 @@ void conforms(E v,E def,unsigned depth){
  }
  if(v.is_object()){
   O obj=v.get_object().value();E required;
-  if(get(o,"required",required))for(auto k:required.get_array().value()){E ignored;req(get(obj,string(k),ignored),"required field missing");}
+  if(get(o,"required",required)){A list;req(!required.get_array().get(list),"required must be array");for(auto k:list){E ignored;req(get(obj,string(k),ignored),"required field missing");}}
   E properties;O props;bool has=get(o,"properties",properties);if(has)props=properties.get_object().value();
   bool additional=true;E a;if(get(o,"additionalProperties",a))additional=a.get_bool().value();
   for(auto f:obj){E child;if(has&&get(props,f.key,child))conforms(f.value,child,depth+1);else req(additional,"additional property");}
  }
- if(v.is_array()){E items;if(get(o,"items",items))for(auto x:v.get_array().value())conforms(x,items,depth+1);}
+ if(v.is_array()){E items;if(get(o,"items",items)){A list;req(!v.get_array().get(list),"expected array");for(auto x:list)conforms(x,items,depth+1);}}
 }
 bool csv_record(std::istream&f,char sep,std::vector<std::string>&row){
  row.clear();std::string field;bool quoted=false,after=false,started=false,any=false;size_t bytes=0;

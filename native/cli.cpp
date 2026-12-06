@@ -37,7 +37,7 @@ struct Input{
   if(path!="-"){file.open(path,std::ios::binary);if(!file)throw std::runtime_error("cannot open input");in=&file;}
   if(compressed){
 #ifdef NQONL_ZSTD
-   z.reset(ZSTD_createDStream());if(!z||ZSTD_isError(ZSTD_initDStream(z.get())))throw std::runtime_error("zstd init failed");
+   z.reset(ZSTD_createDStream());if(!z||ZSTD_isError(ZSTD_initDStream(z.get()))||ZSTD_isError(ZSTD_DCtx_setParameter(z.get(),ZSTD_d_windowLogMax,23)))throw std::runtime_error("zstd init failed");
 #else
    throw std::runtime_error("zstd not compiled");
 #endif

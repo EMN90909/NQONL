@@ -8,6 +8,10 @@ with tempfile.TemporaryDirectory() as d:
     s=p/'sample.nqonl';s.write_bytes(b'id=1 name=Noqeri\r\nid=2 name="Noqeri AI"')
     schema=p/'schema.json';schema.write_text('{"type":"object","required":["id","name"],"properties":{"id":{"type":"integer"},"name":{"type":"string"}},"additionalProperties":false}')
     run('validate',s,'--schema',schema)
+    s.write_text('id=1 name=Noqeri tags=[a b]\n')
+    nested=p/'nested.json';nested.write_text('{"type":"object","properties":{"tags":{"type":"array","items":{"type":"string"}}},"required":["tags"]}')
+    run('validate',s,'--schema',nested)
+    s.write_bytes(b'id=1 name=Noqeri\r\nid=2 name="Noqeri AI"')
     ix=p/'index';ix.write_bytes(run('index',s))
     run('verify-index',s,ix)
     assert run('get',s,ix,1)==b'id=2 name="Noqeri AI"\n'

@@ -47,6 +47,7 @@ jobs:
           diff native-input.jsonl native-output.jsonl
           python3 tests/nqsv_native.py build-noqeri/nqonl
           python3 tests/native_tools.py build-noqeri/nqonl
+          python3 tests/abi_consumer.py "$PWD/build-noqeri/libnqonl.so"
           c++ -std=c++17 -O3 -Iinclude benchmarks/native.cpp build-noqeri/core.o build-noqeri/abi.o -lsimdjson -lm -o build-noqeri/benchmark
           build-noqeri/benchmark 1000000 | tee noqeri-benchmark.txt
       - uses: actions/upload-artifact@v4

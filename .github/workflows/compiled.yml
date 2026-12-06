@@ -31,19 +31,13 @@ jobs:
         with:
           name: native-benchmark
           path: native-benchmark.txt
-  nqnx-native-dataset:
+  direct-abi-consumer:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: EMN90909/NQNX
-          ref: '7a6243f22b1db2d348d361200527253d6916ebe2'
-          path: nqnx
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --target nqonl_shared --parallel 2
-      - run: python -m pip install numpy
-      - run: NQNX_NQONL_LIBRARY="$PWD/build/libnqonl.so" python -m unittest discover -s nqnx/python -p 'test_nqonl_strict.py' -v
+      - run: python tests/abi_consumer.py "$PWD/build/libnqonl.so"
