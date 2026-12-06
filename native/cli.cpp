@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "nqonl.h"
+#ifdef NQONL_NQSV
+#include "nqsv.hpp"
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -104,12 +107,25 @@ void process(Record&r,Mode m){
 }
 int main(int argc,char**argv){
  try{
-  if(argc<3){std::cerr<<"nqonl-native validate|to-jsonl|from-jsonl FILE [--workers N] [--zstd]\n";return 2;}
+  if(argc<3){std::cerr<<"nqonl-native validate|to-jsonl|from-jsonl|nqsv-to-jsonl|nqsvb-to-jsonl FILE [--workers N] [--zstd]\n";return 2;}
   std::string cmd=argv[1],path=argv[2];Mode mode;
-  if(cmd=="validate")mode=Mode::validate;else if(cmd=="to-jsonl")mode=Mode::decode;else if(cmd=="from-jsonl")mode=Mode::encode;else throw std::runtime_error("unknown command");
+  bool is_nqsv=cmd=="nqsv-to-jsonl"||cmd=="nqsvb-to-jsonl";
+  if(cmd=="validate")mode=Mode::validate;else if(cmd=="to-jsonl"||is_nqsv)mode=Mode::decode;else if(cmd=="from-jsonl")mode=Mode::encode;else throw std::runtime_error("unknown command");
   unsigned workers=1;bool zstd=false;
   for(int i=3;i<argc;++i){std::string arg=argv[i];if(arg=="--workers"&&i+1<argc){std::string n=argv[++i];size_t at=0;unsigned long k=std::stoul(n,&at);if(at!=n.size()||k<1||k>32)throw std::runtime_error("workers must be 1..32");workers=unsigned(k);}else if(arg=="--zstd")zstd=true;else throw std::runtime_error("unknown option");}
   if(mode==Mode::validate&&zstd)throw std::runtime_error("validate does not write");
+  if(is_nqsv){
+#ifdef NQONL_NQSV
+   if(workers!=1)throw std::runtime_error("NQSV stateful decoding currently sequential");
+   Output output(std::cout,zstd);
+   auto emit=[&](std::string_view s){output.write(s.data(),s.size());output.write("\n",1);};
+   if(cmd=="nqsvb-to-jsonl")nqsv_packed_decode(path,emit);
+   else{Input input(path);nqsv_text_decode([&](std::string& s){return input.line(s);},emit);}
+   output.finish();return 0;
+#else
+   throw std::runtime_error("extended NQSV requires simdjson build");
+#endif
+  }
   Input input(path);Output output(std::cout,zstd);
   size_t total=0;uint64_t decoded=0;
   while(true){
