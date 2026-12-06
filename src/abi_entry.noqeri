@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+import "nqonl.noqeri"
+function qualification_anchor(data: []u8,out: []u8): isize {
+ let valid: isize=nqonl_validate_record(data)
+ if valid<0 as isize { return valid }
+ let decoded: isize=nqonl_to_json(data,out)
+ if decoded<0 as isize { return decoded }
+ return nqonl_from_json(data,out)
+}
+let sample: [u8; 2]=[123 as u8,125 as u8]
+let output: [u8; 32]
+print(qualification_anchor(slice(sample),slice(output)))
