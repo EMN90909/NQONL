@@ -10,3 +10,9 @@ pub fn records<F>(python:&str,path:&str,mut consume:F)->io::Result<()> where F:F
  if result.is_err(){let _=child.kill();let _=child.wait();return result}
  if !child.wait()?.success(){return Err(io::Error::new(io::ErrorKind::Other,"NQONL CLI failed"))}Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+ use super::*;
+ #[test] fn exact(){let mut got=Vec::new();records("python3","../../binding-fixture.nqonl",|b|{got.extend_from_slice(b);Ok(())}).unwrap();assert_eq!(got,b"{\"id\":18446744073709551615,\"text\":\"true\"}\n");}
+}

@@ -24,6 +24,15 @@ class Tests(unittest.TestCase):
         self.assertEqual(list(tabular(io.BytesIO(b'a,b\n"x,y",z\n'),'csv')),[{'a':'x,y','b':'z'}])
         self.assertEqual(list(tabular(io.BytesIO(b'a\tb\nx\ty\n'),'tsv')),[{'a':'x','b':'y'}])
         with self.assertRaises(ValueError):write_rows(io.BytesIO(),[{'x':Number('1')}],'csv',['x'])
+    def test_scalar_nqsv(self):
+        data=b'a b c\n1 "true" false\n2 "hello world"\n'
+        rows=list(tabular(io.BytesIO(data),'nqsv',True,nqsv_profile='scalar'))
+        self.assertEqual(kind(rows[0]['a']),'number')
+        self.assertEqual(kind(rows[0]['b']),'string')
+        self.assertIs(rows[1]['c'],False)
+        out=io.BytesIO()
+        write_rows(out,rows,'nqsv',['a','b','c'],'scalar')
+        self.assertEqual(list(tabular(io.BytesIO(out.getvalue()),'nqsv',nqsv_profile='scalar')),rows)
     def test_index_gzip(self):
         with tempfile.TemporaryDirectory() as d:
             p=pathlib.Path(d)/'a.nqonl';idx=pathlib.Path(d)/'a.idx';z=pathlib.Path(d)/'a.nqonl.gz'

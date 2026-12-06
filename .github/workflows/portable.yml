@@ -20,7 +20,29 @@ jobs:
           python -m nqonl_cli index sample.nqonl sample.idx
           python -m nqonl_cli verify-index sample.nqonl sample.idx
           python -m nqonl_cli benchmark sample.nqonl > benchmark.json
+          cat benchmark.json
       - uses: actions/upload-artifact@v4
         with:
           name: benchmark-smoke
           path: benchmark.json
+
+  bindings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - run: |
+          echo 'PYTHONPATH=${{ github.workspace }}/bindings/python' >> "$GITHUB_ENV"
+          printf '%s\n' 'id=18446744073709551615 text="true"' > binding-fixture.nqonl
+      - run: node --test bindings/javascript/index.test.mjs
+      - run: go test ./...
+        working-directory: bindings/go
+      - run: cargo test --manifest-path bindings/rust/Cargo.toml

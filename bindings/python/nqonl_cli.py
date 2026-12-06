@@ -30,7 +30,37 @@ def bounded_lines(f):
         if not b:return
         if len(b)>MAX_LINE+2:raise ValueError('line exceeds limit')
         yield b
-def tabular(f,fmt,inherit=False,typed=False):
+def scalar_nqsv_rows(f,inherit=False):
+    # Scalar NQSV profile uses JSON escapes and quote-sensitive type identity.
+    def split(raw):
+        s=raw.decode('utf-8')
+        if s.endswith('\n'):
+            s=s[:-1]
+            if s.endswith('\r'):s=s[:-1]
+        if not s or s.startswith('\ufeff') or '\n' in s or '\r' in s:raise ValueError('invalid NQSV physical record')
+        p=Parser(s,1,0);p.ws();out=[]
+        while p.peek():
+            v=p.value(0)
+            if isinstance(v,(dict,list)):raise ValueError('NQSV supports scalar cells only')
+            out.append(v)
+            if not p.ws() and p.peek():raise ValueError('missing NQSV cell separator')
+        if not out:raise ValueError('blank NQSV row')
+        return out
+    it=iter(bounded_lines(f))
+    h=split(next(it,b''))
+    if len(h)>MAX_KEYS or len(h)!=len(set(h)) or any(kind(k)!='string' or not k for k in h):raise ValueError('invalid NQSV header')
+    prev=None
+    for raw in it:
+        row=split(raw)
+        if len(row)>len(h):raise ValueError('row width mismatch')
+        if len(row)<len(h):
+            if not inherit or prev is None:raise ValueError('row width mismatch')
+            row+=prev[len(row):]
+        prev=list(row)
+        yield dict(zip(h,row))
+def tabular(f,fmt,inherit=False,typed=False,nqsv_profile='native'):
+    if fmt=='nqsv' and nqsv_profile=='scalar':
+        yield from scalar_nqsv_rows(f,inherit);return
     if fmt=='nqsv':
         # Strict NQSV text subset: spaces, doubled quotes, optional trailing inheritance.
         def read():
@@ -43,7 +73,19 @@ def tabular(f,fmt,inherit=False,typed=False):
     else:
         # Limit physical lines and total record cells; preserve CSV quoted newlines.
         csv.field_size_limit(MAX_LINE)
-        it=iter(csv.reader((b.decode('utf-8') for b in bounded_lines(f)),delimiter=',' if fmt=='csv' else '\t',strict=True))
+        class BudgetedLines:
+            def __init__(self):self.it=iter(bounded_lines(f));self.used=0
+            def __iter__(self):return self
+            def __next__(self):
+                b=next(self.it);self.used+=len(b)
+                if self.used>MAX_LINE+2:raise ValueError('CSV logical record exceeds limit')
+                return b.decode('utf-8')
+        source=BudgetedLines()
+        def csv_rows():
+            for row in csv.reader(source,delimiter=',' if fmt=='csv' else '\t',strict=True):
+                source.used=0
+                yield row
+        it=iter(csv_rows())
     h=next(it,None)
     if not h or len(h)>MAX_KEYS or len(set(h))!=len(h) or any(not x or x.startswith('\ufeff') for x in h):raise ValueError('invalid table header')
     prev=None
@@ -55,18 +97,24 @@ def tabular(f,fmt,inherit=False,typed=False):
         prev=list(row)
         if sum(len(x.encode('utf-8')) for x in row)>MAX_LINE:raise ValueError('row too large')
         yield dict(zip(h,[classify(x) if typed else x for x in row]))
-def read_rows(f,fmt,inherit=False,typed=False):
+def read_rows(f,fmt,inherit=False,typed=False,nqsv_profile='native'):
     if fmt=='nqonl':yield from records(f)
     elif fmt=='jsonl':
         for b in bounded_lines(f):yield json_record(b.decode('utf-8'))
-    else:yield from tabular(f,fmt,inherit,typed)
-def write_rows(f,rows,fmt,columns=None):
+    else:yield from tabular(f,fmt,inherit,typed,nqsv_profile)
+def write_rows(f,rows,fmt,columns=None,nqsv_profile='native'):
     if fmt in ('jsonl','nqonl'):
         for row in rows:
             s=encode_record(row) if fmt=='nqonl' else json_text(row)
             f.write(s.encode('utf-8')+b'\n')
         return
     if not columns or len(columns)!=len(set(columns)):raise ValueError('table export requires explicit unique --columns')
+    if fmt=='nqsv' and nqsv_profile=='scalar':
+        f.write((' '.join(emit(k) for k in columns)+'\n').encode())
+        for r in rows:
+            if set(r)!=set(columns) or any(kind(r[k]) in ('array','object') for k in columns):raise ValueError('NQSV scalar export requires matching scalar columns')
+            f.write((' '.join(emit(r[k]) for k in columns)+'\n').encode())
+        return
     sep={'csv':',','tsv':'\t','nqsv':' '}[fmt]
     def write(row):
         buf=io.StringIO(newline='')
@@ -129,7 +177,7 @@ def benchmark(path,repeats):
 def main():
     p=argparse.ArgumentParser(prog='nqonl');sub=p.add_subparsers(dest='cmd',required=True)
     v=sub.add_parser('validate');v.add_argument('input');v.add_argument('--schema')
-    c=sub.add_parser('convert');c.add_argument('input');c.add_argument('output');c.add_argument('--from',dest='source',choices=['nqonl','jsonl','nqsv','csv','tsv'],required=True);c.add_argument('--to',dest='target',choices=['nqonl','jsonl','nqsv','csv','tsv'],required=True);c.add_argument('--columns',nargs='+');c.add_argument('--inherit',action='store_true');c.add_argument('--infer-types',action='store_true')
+    c=sub.add_parser('convert');c.add_argument('input');c.add_argument('output');c.add_argument('--from',dest='source',choices=['nqonl','jsonl','nqsv','csv','tsv'],required=True);c.add_argument('--to',dest='target',choices=['nqonl','jsonl','nqsv','csv','tsv'],required=True);c.add_argument('--columns',nargs='+');c.add_argument('--inherit',action='store_true');c.add_argument('--infer-types',action='store_true');c.add_argument('--nqsv-profile',choices=['native','scalar'],default='native')
     for name in ['index','verify-index','get']:
         a=sub.add_parser(name);a.add_argument('input');a.add_argument('index')
         if name=='get':a.add_argument('row',type=int)
@@ -141,12 +189,18 @@ def main():
             if a.schema:
                 with open(a.schema,encoding='utf-8') as f:schema=json.load(f)
             with input_stream(a.input) as f:
-                for i,r in enumerate(records(f),1):
+                offset=0
+                for i,raw in enumerate(bounded_lines(f),1):
+                    payload=raw[:-1] if raw.endswith(b'\n') else raw
+                    if raw.endswith(b'\n') and payload.endswith(b'\r'):payload=payload[:-1]
+                    if offset+len(raw)>8*1024**3:raise Diagnostic('limit',i,offset,'stream budget exceeded')
+                    r=parse_record(payload,i,offset)
                     if schema is not None:
                         try:validate_schema(r,schema)
-                        except ValueError as e:raise Diagnostic('schema',i,0,str(e)) from e
+                        except ValueError as e:raise Diagnostic('schema',i,offset,str(e)) from e
+                    offset+=len(raw)
         elif a.cmd=='convert':
-            with input_stream(a.input) as f,output_stream(a.output) as o:write_rows(o,read_rows(f,a.source,a.inherit,a.infer_types),a.target,a.columns)
+            with input_stream(a.input) as f,output_stream(a.output) as o:write_rows(o,read_rows(f,a.source,a.inherit,a.infer_types,a.nqsv_profile),a.target,a.columns,a.nqsv_profile)
         elif a.cmd=='index':make_index(a.input,a.index)
         elif a.cmd in ('verify-index','get'):verify_index(a.input,a.index,getattr(a,'row',None))
         elif a.cmd=='benchmark':benchmark(a.input,a.repeats)
