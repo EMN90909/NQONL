@@ -38,7 +38,7 @@ jobs:
           done
       - name: Build compiled Noqeri direct ABI and CLI
         run: |
-          sudo apt-get update && sudo apt-get install -y libzstd-dev libsimdjson-dev
+          sudo apt-get update && sudo apt-get install -y libzstd-dev libsimdjson-dev libssl-dev
           bash scripts/build-noqeri.sh "$PWD/build-nqonl/noqeri" "$PWD/build-noqeri"
           printf '%s\n' 'id=1 name=Noqeri' 'id=2 name="Noqeri AI"' > native-input.nqonl
           build-noqeri/nqonl to-jsonl native-input.nqonl --workers 4 > native-input.jsonl
@@ -46,6 +46,7 @@ jobs:
           build-noqeri/nqonl to-jsonl native-output.nqonl.zst > native-output.jsonl
           diff native-input.jsonl native-output.jsonl
           python3 tests/nqsv_native.py build-noqeri/nqonl
+          python3 tests/native_tools.py build-noqeri/nqonl
           c++ -std=c++17 -O3 -Iinclude benchmarks/native.cpp build-noqeri/core.o build-noqeri/abi.o -lsimdjson -lm -o build-noqeri/benchmark
           build-noqeri/benchmark 1000000 | tee noqeri-benchmark.txt
       - uses: actions/upload-artifact@v4
