@@ -21,10 +21,14 @@ jobs:
           python -m nqonl_cli verify-index sample.nqonl sample.idx
           python -m nqonl_cli benchmark sample.nqonl > benchmark.json
           cat benchmark.json
+          python benchmarks/compare.py --records 10000 --repeats 5 > benchmark-synthetic.json
+          cat benchmark-synthetic.json
       - uses: actions/upload-artifact@v4
         with:
           name: benchmark-smoke
-          path: benchmark.json
+          path: |
+            benchmark.json
+            benchmark-synthetic.json
 
   bindings:
     runs-on: ubuntu-latest
