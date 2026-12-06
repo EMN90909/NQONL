@@ -152,6 +152,76 @@ struct Parser{
   skip();if(i!=s.size())fail();
  }
 };
+
+// ASCII-only validation fast path. Any unsupported shape falls back to the
+// complete strict parser; true is returned only after full grammar validation.
+constexpr auto ascii_flags(){
+ std::array<unsigned char,256> t{};
+ for(unsigned i=0;i<128;++i){
+  bool l=(i>='a'&&i<='z')||(i>='A'&&i<='Z')||i=='_';
+  bool k=l||(i>='0'&&i<='9')||i=='-'||i=='.';
+  bool a=i>32&&i!=127&&i!='='&&i!='{'&&i!='}'&&i!='['&&i!=']'&&i!=','&&i!='"'&&i!='\\';
+  t[i]=(l?1:0)|(k?2:0)|(a?4:0);
+ }return t;
+}
+constexpr auto flags=ascii_flags();
+inline void fws(const char*&p,const char*e){while(p<e&&(*p==' '||*p=='\t'))++p;}
+inline bool fquote(const char*&p,const char*e){
+ ++p;
+ while(p<e){
+  unsigned char c=*p++;
+  if(c=='"')return true;
+  if(c<32||c>=128||c=='\\')return false;
+ }
+ return false;
+}
+bool fvalue(const char*&p,const char*e,unsigned depth);
+bool fobject(const char*&p,const char*e,unsigned depth,bool nested){
+ if(depth>32)return false;
+ if(nested)++p;
+ fws(p,e);
+ if(nested&&p<e&&*p=='}'){++p;return true;}
+ struct Span{const char*p;size_t n;};
+ Span seen[16];unsigned count=0;
+ while(p<e){
+  if(count==16||!(flags[(unsigned char)*p]&1))return false;
+  const char*k=p++;while(p<e&&(flags[(unsigned char)*p]&2))++p;
+  size_t n=size_t(p-k);
+  for(unsigned j=0;j<count;++j)if(n==seen[j].n&&!std::memcmp(k,seen[j].p,n))return false;
+  seen[count++]={k,n};
+  fws(p,e);if(p==e||*p!='=')return false;++p;fws(p,e);
+  if(!fvalue(p,e,depth+1))return false;
+  const char*before=p;fws(p,e);
+  if(nested&&p<e&&*p=='}'){++p;return true;}
+  if(!nested&&p==e)return true;
+  if(p==before)return false;
+ }
+ return false;
+}
+bool fvalue(const char*&p,const char*e,unsigned depth){
+ if(p==e||depth>32)return false;
+ if(*p=='"')return fquote(p,e);
+ if(*p=='{')return fobject(p,e,depth,true);
+ if(*p=='['){
+  ++p;fws(p,e);if(p<e&&*p==']'){++p;return true;}
+  while(p<e){
+   if(!fvalue(p,e,depth+1))return false;
+   const char*before=p;fws(p,e);
+   if(p<e&&*p==']'){++p;return true;}
+   if(p==before)return false;
+  }return false;
+ }
+ const char*a=p;while(p<e&&(flags[(unsigned char)*p]&4))++p;
+ return p!=a&&p-a<=4096;
+}
+bool fast_ascii(const uint8_t*data,size_t n){
+ if(!data||!n||n>maxline)return false;
+ const char*p=reinterpret_cast<const char*>(data),*e=p+n;fws(p,e);
+ if(p==e)return false;
+ if(*p=='{'){++p;fws(p,e);if(p==e||*p!='}')return false;++p;fws(p,e);return p==e;}
+ return fobject(p,e,0,false)&&p==e;
+}
+
 int process(const uint8_t* in,size_t n,uint8_t* out,size_t cap,size_t* written,nqonl_error* err,bool json,bool emit){
  if(written)*written=0;if(err)*err={0,0};
  if((!in&&n)||(!out&&cap)||(emit&&!written)){if(err)*err={-1,0};return -1;}
@@ -167,6 +237,6 @@ int process(const uint8_t* in,size_t n,uint8_t* out,size_t cap,size_t* written,n
 }
 }
 extern "C" uint32_t nqonl_abi_version(){return 1;}
-extern "C" int nqonl_validate(const uint8_t* d,size_t n,nqonl_error* e){return process(d,n,nullptr,0,nullptr,e,false,false);}
+extern "C" int nqonl_validate(const uint8_t* d,size_t n,nqonl_error* e){if(fast_ascii(d,n)){if(e)*e={0,0};return 0;}return process(d,n,nullptr,0,nullptr,e,false,false);}
 extern "C" int nqonl_decode_json(const uint8_t* d,size_t n,uint8_t* o,size_t c,size_t* w,nqonl_error* e){return process(d,n,o,c,w,e,false,true);}
 extern "C" int nqonl_encode_json(const uint8_t* d,size_t n,uint8_t* o,size_t c,size_t* w,nqonl_error* e){return process(d,n,o,c,w,e,true,true);}
