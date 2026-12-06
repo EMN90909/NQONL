@@ -1,0 +1,26 @@
+name: Portable NQONL tooling
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: PYTHONPATH=bindings/python python -m unittest discover -s tests -p 'test_portable.py' -v
+      - run: |
+          export PYTHONPATH=bindings/python
+          printf '%s\n' 'id=1 name=Noqeri' 'id=2 name="Noqeri AI"' > sample.nqonl
+          python -m nqonl_cli convert sample.nqonl sample.jsonl --from nqonl --to jsonl
+          python -m nqonl_cli convert sample.jsonl output.nqonl.gz --from jsonl --to nqonl
+          python -m nqonl_cli validate output.nqonl.gz
+          python -m nqonl_cli index sample.nqonl sample.idx
+          python -m nqonl_cli verify-index sample.nqonl sample.idx
+          python -m nqonl_cli benchmark sample.nqonl > benchmark.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-smoke
+          path: benchmark.json

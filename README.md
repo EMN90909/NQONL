@@ -10,3 +10,16 @@ id=2 name="Noqeri AI" active=true
 Import `src/nqonl.noqeri` with the Noqeri compiler. `nqonl_validate_record(bytes)` returns 0 or a negative status; `nqonl_to_json(bytes, destination)` returns bytes written or a negative status. The conversion preserves number lexemes, including large integers, without floating-point conversion. A negative result invalidates any partially written destination. Caller must supply disjoint source and destination buffers. `nqonl_from_json(bytes, destination)` encodes a JSON object as compact NQONL with decoded Unicode, safe quote omission and exact number lexemes. `nqonl_write_json_line` adds LF. `nqonl_stream_byte(buffer, used, byte, next)` assembles bounded records across arbitrary chunks with CRLF support; the caller validates each completed record and controls I/O/backpressure. At EOF, validate the remaining nonempty bytes as one record without stripping CR. `nqonl_line_end` locates LF in a buffered chunk. Limits: 1 MiB record, depth 32, 1024 simultaneously active keys, 4096-byte primitive numeric lexemes. Duplicate decoded keys are rejected. No executable input. See SPEC.md for the target grammar. File/iterator wrappers, structured line/byte errors, schema, indexing, compression, external bindings, CLI and NQNX integration are outstanding. The encoder and byte-stream accumulator are experimental until native CI passes. Legacy JavaScript Noqeri dialect is intentionally unchanged.
 
 Run `noqeri check tests/nqonl_native.noqeri` and `noqeri run tests/nqonl_native.noqeri -O0`; expected printed output: 0. CI builds the compiler from the pinned Noqeri revision. No local compiler qualification is claimed.
+
+## Tooling (experimental)
+Install locally with `python -m pip install .` or set `PYTHONPATH=bindings/python` and run `python -m nqonl_cli`. This portable CLI uses the Python binding, not the native compiler; native AOT parity is currently failing. Noqeri file APIs are in src/nqonl_file.noqeri, with caller-owned buffers and pull backpressure.
+```sh
+nqonl validate data.nqonl --schema schema.json
+nqonl convert data.jsonl data.nqonl.gz --from jsonl --to nqonl
+nqonl convert data.nqonl - --from nqonl --to jsonl
+nqonl index data.nqonl data.idx
+nqonl verify-index data.nqonl data.idx
+nqonl get data.nqonl data.idx 0
+nqonl benchmark data.nqonl
+```
+Gzip is streamed with an 8 GiB decoded NQONL budget. Index format v1 stores byte offsets, record lengths, SHA-256 per record and full-source digest; verification scans source, so verified lookup is O(file size), not O(1). This is corruption detection, not authentication. CSV/TSV and the space-delimited NQSV subset preserve strings; optional --infer-types changes types explicitly and --inherit expands trailing missing NQSV columns. Table export requires --columns and rejects nonstrings/missing fields. Schema supports a documented subset only (type, required, properties, additionalProperties, items). JS, Go and Rust adapters spawn the Python CLI and stream exact JSON text, not native FFI. Benchmark results compare portable Python implementations only, not native Noqeri speed; CI smoke results are not representative.
