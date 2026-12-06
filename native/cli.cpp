@@ -99,7 +99,7 @@ enum class Mode{validate,decode,encode};
 void process(Record&r,Mode m){
  if(m==Mode::validate){r.status=nqonl_validate(bytes(r.in),r.in.size(),&r.error);return;}
  auto fn=m==Mode::decode?nqonl_decode_json:nqonl_encode_json;
- r.out.resize(r.in.size()*2+16);size_t n=0;
+ r.out.resize(r.in.size()*3+16);size_t n=0;
  r.status=fn(bytes(r.in),r.in.size(),reinterpret_cast<uint8_t*>(r.out.data()),r.out.size(),&n,&r.error);
  if(r.status==-2){r.out.resize(n);r.status=fn(bytes(r.in),r.in.size(),reinterpret_cast<uint8_t*>(r.out.data()),r.out.size(),&n,&r.error);}
  if(!r.status)r.out.resize(n);

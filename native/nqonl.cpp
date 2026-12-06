@@ -222,6 +222,67 @@ bool fast_ascii(const uint8_t*data,size_t n){
  return fobject(p,e,0,false)&&p==e;
 }
 
+
+// Fast JSON projection: known-safe output capacity, one ASCII pass, no
+// intermediate strings. The complete parser handles all rejected shapes.
+inline void qcopy(char*&o,const char*a,size_t n){std::memcpy(o,a,n);o+=n;}
+inline void qquoted(char*&o,const char*a,size_t n){*o++='"';qcopy(o,a,n);*o++='"';}
+bool pvalue(const char*&p,const char*e,unsigned depth,char*&o);
+bool pobject(const char*&p,const char*e,unsigned depth,bool nested,char*&o){
+ if(depth>32)return false;
+ if(nested)++p;
+ *o++='{';fws(p,e);
+ if(nested&&p<e&&*p=='}'){++p;*o++='}';return true;}
+ struct Span{const char*p;size_t n;};
+ Span seen[16];unsigned count=0;
+ while(p<e){
+  if(count==16||!(flags[(unsigned char)*p]&1))return false;
+  const char*k=p++;while(p<e&&(flags[(unsigned char)*p]&2))++p;
+  size_t n=size_t(p-k);
+  for(unsigned j=0;j<count;++j)if(n==seen[j].n&&!std::memcmp(k,seen[j].p,n))return false;
+  if(count)*o++=',';
+  seen[count++]={k,n};qquoted(o,k,n);
+  fws(p,e);if(p==e||*p!='=')return false;++p;*o++=':';fws(p,e);
+  if(!pvalue(p,e,depth+1,o))return false;
+  const char*before=p;fws(p,e);
+  if(nested&&p<e&&*p=='}'){++p;*o++='}';return true;}
+  if(!nested&&p==e){*o++='}';return true;}
+  if(p==before)return false;
+ }
+ return false;
+}
+bool pvalue(const char*&p,const char*e,unsigned depth,char*&o){
+ if(p==e||depth>32)return false;
+ if(*p=='"'){const char*a=p;if(!fquote(p,e))return false;qcopy(o,a,size_t(p-a));return true;}
+ if(*p=='{')return pobject(p,e,depth,true,o);
+ if(*p=='['){
+  ++p;*o++='[';fws(p,e);if(p<e&&*p==']'){++p;*o++=']';return true;}
+  while(p<e){
+   if(!pvalue(p,e,depth+1,o))return false;
+   const char*before=p;fws(p,e);
+   if(p<e&&*p==']'){++p;*o++=']';return true;}
+   if(p==before||p==e)return false;*o++=',';
+  }return false;
+ }
+ const char*a=p;while(p<e&&(flags[(unsigned char)*p]&4))++p;
+ size_t n=size_t(p-a);if(!n||n>4096)return false;
+ bool raw=(digit(*a)||*a=='-')?number(S(a,n)):reserved(S(a,n));
+ if(raw)qcopy(o,a,n);else qquoted(o,a,n);
+ return true;
+}
+bool fast_projection(const uint8_t*data,size_t n,uint8_t*out,size_t cap,size_t*written){
+ // On every successful output, three times input length plus fixed framing
+ // covers all inserted quotes and delimiters, including one-character atoms.
+ // Rejected paths cannot emit more than the same bound.
+ if(!data||!out||!written||!n||n>maxline||cap<n*3+16)return false;
+ const char*p=reinterpret_cast<const char*>(data),*e=p+n;fws(p,e);
+ char*o=reinterpret_cast<char*>(out),*base=o;
+ if(p==e)return false;
+ if(*p=='{'){++p;fws(p,e);if(p==e||*p!='}')return false;++p;fws(p,e);if(p!=e)return false;*o++='{';*o++='}';}
+ else if(!pobject(p,e,0,false,o)||p!=e)return false;
+ *written=size_t(o-base);return true;
+}
+
 int process(const uint8_t* in,size_t n,uint8_t* out,size_t cap,size_t* written,nqonl_error* err,bool json,bool emit){
  if(written)*written=0;if(err)*err={0,0};
  if((!in&&n)||(!out&&cap)||(emit&&!written)){if(err)*err={-1,0};return -1;}
@@ -238,5 +299,5 @@ int process(const uint8_t* in,size_t n,uint8_t* out,size_t cap,size_t* written,n
 }
 extern "C" uint32_t nqonl_abi_version(){return 1;}
 extern "C" int nqonl_validate(const uint8_t* d,size_t n,nqonl_error* e){if(fast_ascii(d,n)){if(e)*e={0,0};return 0;}return process(d,n,nullptr,0,nullptr,e,false,false);}
-extern "C" int nqonl_decode_json(const uint8_t* d,size_t n,uint8_t* o,size_t c,size_t* w,nqonl_error* e){return process(d,n,o,c,w,e,false,true);}
+extern "C" int nqonl_decode_json(const uint8_t* d,size_t n,uint8_t* o,size_t c,size_t* w,nqonl_error* e){if(fast_projection(d,n,o,c,w)){if(e)*e={0,0};return 0;}return process(d,n,o,c,w,e,false,true);}
 extern "C" int nqonl_encode_json(const uint8_t* d,size_t n,uint8_t* o,size_t c,size_t* w,nqonl_error* e){return process(d,n,o,c,w,e,true,true);}
