@@ -18,6 +18,13 @@ with tempfile.TemporaryDirectory() as d:
     f=pathlib.Path(d)/'data.nqsvb'
     f.write_bytes(b'NQSVB001'+struct.pack('<I',len(s))+s+struct.pack('<I',len(payload))+payload)
     assert decode('nqsvb-to-jsonl',f)==[dict(id=1,name='A',active=True,score=None),dict(id=2,name='BC',active=False,score=1.25)]
+    data=pathlib.Path(d)/'source.nqonl'
+    data.write_text('id=1 name=A active=true score=null\nid=2 name=BC active=false score=1.25\n')
+    schema_file=pathlib.Path(d)/'schema.json';schema_file.write_bytes(s)
+    for kind,rev,ext in [('nqsv-from-nqonl','nqsv-to-jsonl','.nqsv'),('nqsvb-from-nqonl','nqsvb-to-jsonl','.nqsvb')]:
+        target=pathlib.Path(d)/('output'+ext)
+        target.write_bytes(subprocess.check_output([exe,kind,str(data),'--schema',str(schema_file)]))
+        assert decode(rev,target)==[dict(id=1,name='A',active=True,score=None),dict(id=2,name='BC',active=False,score=1.25)]
     f.write_bytes(f.read_bytes()[:-1])
     assert subprocess.run([exe,'nqsvb-to-jsonl',str(f)],capture_output=True).returncode!=0
 print('typed and packed NQSV decoding passed')

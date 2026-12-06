@@ -195,3 +195,84 @@ void nqsv_packed_decode(const std::string&path,const NqsvEmit&emit){
  }
  req(!f.bad(),"packed read error");
 }
+
+namespace {
+const char* type_name(Type t){switch(t){case Type::str:return "str";case Type::boolean:return "bool";case Type::u8:return "u8";case Type::u16:return "u16";case Type::u32:return "u32";case Type::i8:return "i8";case Type::i16:return "i16";case Type::i32:return "i32";case Type::f32:return "f32";case Type::f64:return "f64";}return "";}
+std::string schema_bytes(const std::vector<Col>&cols){
+ std::string s="[";
+ for(auto&c:cols){if(s.size()>1)s+=',';s+="{\"name\":"+c.key+",\"type\":"+quote(type_name(c.type))+",\"nullable\":"+(c.nullable?"true":"false")+"}";}
+ s+=']';return s;
+}
+std::vector<std::string> extract(const std::string&line,const std::vector<Col>&cols){
+ std::string j(line.size()*3+16,'\0');size_t n=0;nqonl_error e{};
+ req(!nqonl_decode_json((const uint8_t*)line.data(),line.size(),(uint8_t*)j.data(),j.size(),&n,&e),"invalid NQONL row");j.resize(n);
+ simdjson::dom::parser parser;simdjson::padded_string padded(j);simdjson::dom::object obj;
+ req(!parser.parse(padded).get_object().get(obj)&&obj.size()==cols.size(),"schema row width mismatch");
+ std::vector<std::string> row;row.reserve(cols.size());
+ for(auto&c:cols){
+  simdjson::dom::element v;req(!obj[c.name].get(v),"missing schema column");
+  if(v.is_null()){req(c.nullable,"unexpected null");row.emplace_back("null");}
+  else if(c.type==Type::str){std::string_view x;req(!v.get_string().get(x),"expected string");row.push_back(quote(x));}
+  else if(c.type==Type::boolean){bool x;req(!v.get_bool().get(x),"expected boolean");row.emplace_back(x?"true":"false");}
+  else if(ints(c.type)){int64_t x;req(!v.get_int64().get(x)&&integer_range(x,c.type),"integer range");row.push_back(std::to_string(x));}
+  else{double x;req(!v.get_double().get(x),"expected number");if(c.type==Type::f32)x=static_cast<float>(x);row.push_back(finite(x));}
+ }
+ return row;
+}
+void append_le(std::string& s,uint64_t v,int n){for(int i=0;i<n;++i)s+=char((v>>(8*i))&255);}
+void emit_frame(const std::vector<std::vector<std::string>>& rows,const std::vector<Col>&cols,const NqsvEmit& emit){
+ if(rows.empty())return;size_t n=rows.size(),bits=(n+7)/8;std::string p;append_le(p,n,4);
+ auto setbit=[](std::string&b,size_t at,size_t i){b[at+i/8]=char((unsigned char)b[at+i/8]|(1u<<(i%8)));};
+ for(size_t c=0;c<cols.size();++c){
+  auto&col=cols[c];
+  if(col.nullable){size_t at=p.size();p.resize(at+bits,'\0');for(size_t i=0;i<n;++i)if(rows[i][c]!="null")setbit(p,at,i);}
+  if(col.type==Type::boolean){size_t at=p.size();p.resize(at+bits,'\0');for(size_t i=0;i<n;++i)if(rows[i][c]=="true")setbit(p,at,i);}
+  else for(size_t i=0;i<n;++i){
+   auto&v=rows[i][c];bool present=v!="null";
+   if(col.type==Type::str){std::string s;if(present)s=decoded_string(v);append_le(p,s.size(),4);p+=s;}
+   else if(ints(col.type)){append_le(p,present?uint64_t(integer(v)):0,width(col.type));}
+   else{
+    double d=0;if(present){std::istringstream in(v);in.imbue(std::locale::classic());in>>d;req(bool(in),"float parse");}
+    if(col.type==Type::f32){float f=float(d);uint32_t x;std::memcpy(&x,&f,4);append_le(p,x,4);}
+    else{uint64_t x;std::memcpy(&x,&d,8);append_le(p,x,8);}
+   }
+   req(p.size()<=framecap,"packed frame budget");
+  }
+ }
+ std::string h;append_le(h,p.size(),4);emit(h);emit(p);
+}
+}
+void nqsv_encode(const NqsvLine& line,const NqsvEmit& emit,const std::string& schema_path,bool packed){
+ std::ifstream f(schema_path,std::ios::binary);req(bool(f),"schema file required");
+ std::string s(1048577,'\0');f.read(s.data(),s.size());s.resize(size_t(f.gcount()));req(!f.bad()&&!s.empty()&&s.size()<=1048576,"schema budget");
+ auto cols=schema(s);
+ std::vector<std::vector<std::string>> batch;std::vector<std::string> prev;size_t groupbytes=0,count=0;uint64_t total=0;
+ if(packed){s=schema_bytes(cols);std::string h="NQSVB001";append_le(h,s.size(),4);h+=s;emit(h);}
+ else{
+  std::string h="@schema",inherit="@inherit",delta="@delta";
+  for(auto&c:cols){h+=" "+c.name+":"+type_name(c.type)+(c.nullable?"?":"");inherit+=" "+c.name;if(ints(c.type))delta+=" "+c.name;}
+  h+="\n"+inherit+"\n";if(delta!="@delta")h+=delta+"\n";emit(h);
+ }
+ while(line(s)){
+  total+=s.size()+1;req(total<=8ULL*1024*1024*1024,"input budget");auto row=extract(s,cols);
+  if(packed){
+   size_t sz=0;for(auto&v:row)sz+=v.size()+12;
+   if(!batch.empty()&&(batch.size()>=1024||groupbytes+sz>32*1024*1024)){emit_frame(batch,cols,emit);batch.clear();groupbytes=0;}
+   groupbytes+=sz;batch.push_back(std::move(row));
+  }else{
+   if(count&&count%1024==0){emit("@block\n");prev.clear();}
+   std::string out;
+   for(size_t i=0;i<row.size();++i){if(i)out+=' ';std::string v=row[i];
+    if(!prev.empty()&&v==prev[i])v="~";
+    else if(!prev.empty()&&ints(cols[i].type)&&v!="null"&&prev[i]!="null"){
+     int64_t d=integer(v)-integer(prev[i]);std::string token="~"+std::string(d>=0?"+":"")+std::to_string(d);if(token.size()<v.size())v=token;
+    }
+    if(v=="true")v="1";else if(v=="false")v="0";
+    out+=v;
+   }
+   req(out.size()<=cap,"NQSV row limit");out+='\n';emit(out);prev=std::move(row);
+  }
+  ++count;
+ }
+ if(packed)emit_frame(batch,cols,emit);
+}
