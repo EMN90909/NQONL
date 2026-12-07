@@ -1,0 +1,15 @@
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/bin/Debug/net10.0/NqonlVb
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/bin/Debug/net10.0/NqonlVb.deps.json
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/bin/Debug/net10.0/NqonlVb.runtimeconfig.json
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/bin/Debug/net10.0/NqonlVb.dll
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/bin/Debug/net10.0/NqonlVb.pdb
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/obj/Debug/net10.0/NqonlVb.GeneratedMSBuildEditorConfig.editorconfig
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/obj/Debug/net10.0/NqonlVb.AssemblyInfoInputs.cache
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/obj/Debug/net10.0/NqonlVb.AssemblyInfo.vb
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/obj/Debug/net10.0/NqonlVb.vbproj.CoreCompileInputs.cache
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/obj/Debug/net10.0/NqonlVb.sourcelink.json
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/obj/Debug/net10.0/NqonlVb.dll
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/obj/Debug/net10.0/refint/NqonlVb.dll
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/obj/Debug/net10.0/NqonlVb.pdb
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/obj/Debug/net10.0/NqonlVb.genruntimeconfig.cache
+/home/antigravity/EMN90909/NQONL/bindings/vbnet/obj/Debug/net10.0/ref/NqonlVb.dll

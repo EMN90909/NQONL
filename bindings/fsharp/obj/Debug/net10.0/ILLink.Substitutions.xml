@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<linker>
+  <assembly fullname="NqonlFs">
+    <resource name="FSharpSignatureData.NqonlFs" action="remove"></resource>
+    <resource name="FSharpSignatureCompressedData.NqonlFs" action="remove"></resource>
+    <resource name="FSharpSignatureDataB.NqonlFs" action="remove"></resource>
+    <resource name="FSharpSignatureCompressedDataB.NqonlFs" action="remove"></resource>
+    <resource name="FSharpOptimizationData.NqonlFs" action="remove"></resource>
+    <resource name="FSharpOptimizationCompressedData.NqonlFs" action="remove"></resource>
+    <resource name="FSharpOptimizationDataB.NqonlFs" action="remove"></resource>
+    <resource name="FSharpOptimizationCompressedDataB.NqonlFs" action="remove"></resource>
+    <resource name="FSharpOptimizationInfo.NqonlFs" action="remove"></resource>
+    <resource name="FSharpSignatureInfo.NqonlFs" action="remove"></resource>
+  </assembly>
+</linker>
