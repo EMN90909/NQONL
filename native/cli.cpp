@@ -119,6 +119,42 @@ int main(int argc,char**argv){
    index_tool(cmd,path,cmd=="index"?"":argv[3],wanted);return 0;
   }
 #endif
+  if(cmd=="nqonle-encode"||cmd=="nqonlb-encode"||cmd=="nqonle-decode"||cmd=="nqonlb-decode"||cmd=="nqonle-inspect"){
+   std::ifstream ifs(path,std::ios::binary);if(!ifs)throw std::runtime_error("cannot open input");
+   std::string raw((std::istreambuf_iterator<char>(ifs)),std::istreambuf_iterator<char>());
+   if(cmd=="nqonle-inspect"){
+    nqonle_stats_t st{};if(nqonle_inspect(bytes(raw),raw.size(),&st)!=0)throw std::runtime_error("invalid NQONLE/NQONLB container");
+    std::cout<<"mode="<<(st.format_mode==2?"NQONLE01":"NQONLB01")<<" profile="<<st.profile<<" records="<<st.record_count
+             <<" blocks="<<st.block_count<<" total_bytes="<<st.total_bytes<<" schema_keys="<<st.schema_keys
+             <<" shapes="<<st.shape_templates<<" vals="<<st.value_dict_entries<<"\n";
+    return 0;
+   }
+   if(cmd=="nqonle-encode"||cmd=="nqonlb-encode"){
+    nqonlb_profile_t prof=NQONLB_PROF_GENERAL;size_t brops=4096;
+    for(int i=3;i<argc;++i){
+     std::string a=argv[i];
+     if(a=="--profile"&&i+1<argc){std::string p=argv[++i];if(p=="chat")prof=NQONLB_PROF_CHAT;else if(p=="code")prof=NQONLB_PROF_CODE;else if(p=="math")prof=NQONLB_PROF_MATH;else if(p=="text")prof=NQONLB_PROF_TEXT;else if(p=="train")prof=NQONLB_PROF_TRAIN;else if(p!="general")throw std::runtime_error("unknown profile");}
+     else if(a=="--block-rows"&&i+1<argc)brops=std::stoul(argv[++i]);
+     else throw std::runtime_error("unknown option");
+    }
+    uint8_t* out=nullptr;size_t olen=0;nqonle_stats_t st{};
+    if(nqonle_encode_lines(bytes(raw),raw.size(),prof,cmd=="nqonle-encode"?NQONL_BIN_NQONLE:NQONL_BIN_NQONLB,brops,&out,&olen,&st)!=0)throw std::runtime_error("NQONLE encode failed");
+    std::cout.write(reinterpret_cast<const char*>(out),std::streamsize(olen));
+    nqonle_free(out);return 0;
+   }
+   int as_json=0;size_t start=0,count=0;
+   for(int i=3;i<argc;++i){
+    std::string a=argv[i];
+    if(a=="--jsonl")as_json=1;
+    else if(a=="--start"&&i+1<argc)start=std::stoul(argv[++i]);
+    else if(a=="--count"&&i+1<argc)count=std::stoul(argv[++i]);
+    else throw std::runtime_error("unknown option");
+   }
+   uint8_t* txt=nullptr;size_t tlen=0;
+   if(nqonle_decode_range(bytes(raw),raw.size(),start,count,as_json,&txt,&tlen)!=0)throw std::runtime_error("NQONLE decode failed");
+   std::cout.write(reinterpret_cast<const char*>(txt),std::streamsize(tlen));
+   nqonle_free(txt);return 0;
+  }
   bool csv=cmd=="csv-from"||cmd=="tsv-from"||cmd=="csv-to"||cmd=="tsv-to";
   bool write_nqsv=cmd=="nqsv-from-nqonl"||cmd=="nqsvb-from-nqonl";
   bool is_nqsv=cmd=="nqsv-to-jsonl"||cmd=="nqsvb-to-jsonl"||write_nqsv;

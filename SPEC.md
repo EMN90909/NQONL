@@ -269,3 +269,27 @@ Use semantic versioning for software and a separately documented specification v
 The standalone repository now contains a pure-Noqeri strict parser, encoder, JSON conversion, bounded byte-stream accumulator and conformance tests. See README.md for the actual API, resource limits, CI evidence and remaining work. The existing Noqeri JavaScript dialect supports extra syntax and is distinct from this strict profile; no silent migration is performed. Optional sidecars, schemas, bindings, NQNX adapters and performance remain roadmap items. No stable release is claimed.
 
 **Design principle:** Minimal by default, unambiguous by design, independent by architecture, extensible through optional tooling.
+
+## 18. NQONLB / NQONLE binary containers
+
+`NQONLB` (Noqeri Object Notation Lines Binary) and `NQONLE` (extreme-compressed mode) pack nested records, conversations, documents, and AI training datasets inside the canonical 64-byte **NQNX G1 container** (`schema_id = 0x4E514F45` `"NQOE"`):
+
+| Section | Content |
+|---|---|
+| `0x300` | Header metadata (`NQONLB01` / `NQONLE01`, profile ID, mode, block count, record count) |
+| `0x301` | **Schema Dictionary**: Field names and interned object key-shape templates (stored once) |
+| `0x302` | **Value Dictionary**: Repeated categorical strings (`user`, `assistant`, `system`, `tool`, etc.) |
+| `0x303` | **Structural Stream**: Object shape IDs, arrays, type opcodes, and presence flags |
+| `0x304` | **Numeric Stream**: Delta + ZigZag packed integers, sequential IDs, token IDs, and floats |
+| `0x305` | **Content Stream**: Brotli / Zstandard compressed natural-language text & byte arrays |
+| `0x306` | **Record Index**: Random-access per-block offsets for `nqonle_decode_range` |
+| `0x307` | **Integrity**: SHA-256 digest over payload sections (paired with NQNX G1 header FNV-1a-64) |
+
+Specialized optimization profiles:
+- `NQONLB-General` (`0`): arbitrary nested objects
+- `NQONLB-Chat` (`1`): pre-seeded conversation roles & message templates
+- `NQONLB-Code` (`2`): source-code AST/text compression
+- `NQONLB-Math` (`3`): repeated mathematical structures
+- `NQONLB-Text` (`4`): compressed natural-language document storage
+- `NQONLB-Train` (`5`): training metadata, token IDs (`nqonle_extract_tokens_i64` direct to NANAA buffers), and sample boundaries
+
