@@ -38,6 +38,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y libbrotli-dev libzstd-dev
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --target nqonl_shared --parallel 2
       - run: python tests/abi_consumer.py "$PWD/build/libnqonl.so"
