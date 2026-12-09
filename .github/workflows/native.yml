@@ -38,7 +38,7 @@ jobs:
           done
       - name: Build compiled Noqeri direct ABI and CLI
         run: |
-          sudo apt-get update && sudo apt-get install -y libzstd-dev libsimdjson-dev libssl-dev
+          sudo apt-get update && sudo apt-get install -y libzstd-dev libbrotli-dev libsimdjson-dev libssl-dev
           bash scripts/build-noqeri.sh "$PWD/build-nqonl/noqeri" "$PWD/build-noqeri"
           printf '%s\n' 'id=1 name=Noqeri' 'id=2 name="Noqeri AI"' > native-input.nqonl
           build-noqeri/nqonl to-jsonl native-input.nqonl --workers 4 > native-input.jsonl

@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libzstd-dev libsimdjson-dev libssl-dev clang
+      - run: sudo apt-get update && sudo apt-get install -y libzstd-dev libbrotli-dev libsimdjson-dev libssl-dev clang
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNQONL_BENCH=ON
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure
