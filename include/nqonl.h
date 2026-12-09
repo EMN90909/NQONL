@@ -20,6 +20,14 @@ int nqonl_encode_json(const uint8_t*,size_t,uint8_t*,size_t,size_t*,nqonl_error*
 #define NQONL_BIN_NQONLE 2
 
 typedef enum {
+    NQONLE_EFFORT_FAST = 1,      /* target 2x */
+    NQONLE_EFFORT_BALANCED = 2,  /* target 4x */
+    NQONLE_EFFORT_HIGH = 3,      /* target 8x */
+    NQONLE_EFFORT_ULTRA = 4,     /* target 12x */
+    NQONLE_EFFORT_EXTREME = 5    /* target 20x */
+} nqonle_effort_t;
+
+typedef enum {
     NQONLB_PROF_GENERAL = 0, /* Arbitrary nested objects */
     NQONLB_PROF_CHAT    = 1, /* Shared message structures and roles */
     NQONLB_PROF_CODE    = 2, /* Source-code text compression */
@@ -47,6 +55,7 @@ typedef struct {
     uint64_t content_stream_bytes;
     uint64_t index_bytes;
     uint64_t checksum_bytes;
+    uint8_t compression_effort;
 } nqonle_stats_t;
 
 /* Encode newline-separated NQONL text records into NQONLB/NQONLE binary container */
@@ -56,6 +65,17 @@ int nqonle_encode_lines(
     nqonlb_profile_t profile,
     int mode,
     size_t block_records,
+    uint8_t **out_buf,
+    size_t *out_len,
+    nqonle_stats_t *out_stats);
+
+int nqonle_encode_lines_ex(
+    const uint8_t *nqonl_bytes,
+    size_t nqonl_len,
+    nqonlb_profile_t profile,
+    int mode,
+    size_t block_records,
+    nqonle_effort_t effort,
     uint8_t **out_buf,
     size_t *out_len,
     nqonle_stats_t *out_stats);

@@ -37,8 +37,10 @@ static void test_chat_50k_records() {
     double enc_lb = ms_since(t0);
 
     t0 = std::chrono::steady_clock::now();
-    assert(nqonle_encode_lines(reinterpret_cast<const uint8_t *>(raw.data()), raw.size(),
-                               NQONLB_PROF_CHAT, NQONL_BIN_NQONLE, 4096, &bin_le, &len_le, &st_le) == 0);
+    assert(nqonle_encode_lines_ex(reinterpret_cast<const uint8_t *>(raw.data()), raw.size(),
+                                  NQONLB_PROF_CHAT, NQONL_BIN_NQONLE, 4096,
+                                  NQONLE_EFFORT_EXTREME, &bin_le, &len_le, &st_le) == 0);
+    assert(st_le.compression_effort == NQONLE_EFFORT_EXTREME);
     double enc_le = ms_since(t0);
 
     uint8_t *dec_nq = nullptr, *dec_js = nullptr, *rng = nullptr;

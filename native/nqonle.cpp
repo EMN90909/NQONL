@@ -761,18 +761,32 @@ static int parse_container(const uint8_t *buf, size_t len,
         st_info->content_stream_bytes = l_cn;
         st_info->index_bytes = l_idx;
         st_info->checksum_bytes = l_sha;
+        st_info->compression_effort = (l_hdr >= 22 && s_hdr[21] >= NQONLE_EFFORT_FAST && s_hdr[21] <= NQONLE_EFFORT_EXTREME)
+            ? (uint8_t)s_hdr[21] : (uint8_t)NQONLE_EFFORT_BALANCED;
     }
     return 0;
 }
 
 } // namespace
 
-int nqonle_encode_lines(
+static int effort_quality(nqonle_effort_t effort) {
+    switch (effort) {
+        case NQONLE_EFFORT_FAST: return 1;
+        case NQONLE_EFFORT_BALANCED: return 6;
+        case NQONLE_EFFORT_HIGH: return 8;
+        case NQONLE_EFFORT_ULTRA: return 10;
+        case NQONLE_EFFORT_EXTREME: return 11;
+        default: return 6;
+    }
+}
+
+int nqonle_encode_lines_ex(
     const uint8_t *nqonl_bytes,
     size_t nqonl_len,
     nqonlb_profile_t profile,
     int mode,
     size_t block_records,
+    nqonle_effort_t effort,
     uint8_t **out_buf,
     size_t *out_len,
     nqonle_stats_t *out_stats)
@@ -780,7 +794,9 @@ int nqonle_encode_lines(
     if ((!nqonl_bytes && nqonl_len > 0) || !out_buf || !out_len) return -1;
     if (block_records == 0) block_records = 4096;
     if (mode != NQONL_BIN_NQONLB && mode != NQONL_BIN_NQONLE) mode = NQONL_BIN_NQONLE;
-    int quality = (mode == NQONL_BIN_NQONLE) ? 9 : 4;
+    if (effort < NQONLE_EFFORT_FAST || effort > NQONLE_EFFORT_EXTREME)
+        effort = NQONLE_EFFORT_BALANCED;
+    int quality = effort_quality(effort);
 
     DictTable dict;
     dict.seed_profile(profile);
@@ -864,6 +880,7 @@ int nqonle_encode_lines(
     memcpy(s_hdr.data(), mode == NQONL_BIN_NQONLE ? "NQONLE01" : "NQONLB01", 8);
     s_hdr[8] = (uint8_t)profile;
     s_hdr[9] = (uint8_t)mode;
+    s_hdr[21] = (uint8_t)effort; /* reserved header byte; old readers ignore it */
     wr32(s_hdr.data() + 10, (uint32_t)blocks.size());
     wr64(s_hdr.data() + 14, total_recs);
 
@@ -943,11 +960,27 @@ int nqonle_encode_lines(
         out_stats->content_stream_bytes = c_cn.size();
         out_stats->index_bytes = s_idx.size();
         out_stats->checksum_bytes = 32;
+        out_stats->compression_effort = (uint8_t)effort;
     }
 
     *out_buf = out;
     *out_len = (size_t)cursor;
     return 0;
+}
+
+int nqonle_encode_lines(
+    const uint8_t *nqonl_bytes,
+    size_t nqonl_len,
+    nqonlb_profile_t profile,
+    int mode,
+    size_t block_records,
+    uint8_t **out_buf,
+    size_t *out_len,
+    nqonle_stats_t *out_stats)
+{
+    return nqonle_encode_lines_ex(nqonl_bytes, nqonl_len, profile, mode,
+                                  block_records, NQONLE_EFFORT_BALANCED,
+                                  out_buf, out_len, out_stats);
 }
 
 int nqonle_decode_range(

@@ -67,3 +67,11 @@ Direct C/C++ callers include include/nqonl.h, link libnqonl, and use caller-owne
 On the 1,000,000-row ASCII fixture, run 47656017692 recorded 15.2841M records/s for C++ NQONL validation versus 11.4693M records/s for simdjson DOM parsing; JSON projection was 5.49916M records/s. Validation and DOM materialization are different operations. The raw input sizes were 81,888,890 versus 97,888,890 bytes. Results depend on hardware, schema and data. The same workflow completed 100,000 libFuzzer iterations with ASan/UBSan. The Noqeri-generated benchmark is separately gated; no claim of pure-Noqeri superiority is made.
 
 Known gaps: complete native feature/option parity with the Python CLI (including gzip and automatic metadata selection), full NQNX training qualification, larger representative benchmark suites, cross-platform release artifacts and package publication.
+## Adaptive lossless effort profiles
+
+`nqonle_encode_lines_ex` supports `FAST`, `BALANCED`, `HIGH`, `ULTRA`, and
+`EXTREME` search profiles (2x, 4x, 8x, 12x, and 20x requested targets).
+Compression remains lossless and chooses the smallest valid stream; no profile
+silently removes records or expands incompressible input. The selected profile
+is stored in the NQONLE header and reported by `nqonle_inspect`. The original
+`nqonle_encode_lines` API remains a balanced-compatible wrapper.
